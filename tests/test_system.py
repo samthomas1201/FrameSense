@@ -2,20 +2,24 @@ import pytest
 
 from unittest.mock import patch
 
-from agent.collectors.system import get_cpu_usage
+from agent.collectors.system import get_cpu_usage, get_per_core_usage
 
-@pytest.mark.parametrize("invalid_interval", [-1, 0, -0.5, float('inf'), float('-inf'), float('nan')])
-def test_invalid_interval_value(invalid_interval):
+
+
+@pytest.mark.parametrize("collector", [get_cpu_usage, get_per_core_usage])
+@pytest.mark.parametrize("invalid_interval", [-1.0, 0.0, -0.5, float('inf'), float('-inf'), float('nan')])
+def test_invalid_interval_value(collector, invalid_interval):
     with pytest.raises(ValueError):
-        get_cpu_usage(interval=invalid_interval)
+        collector(interval=invalid_interval)
 
 
 
 
+@pytest.mark.parametrize("collector", [get_cpu_usage, get_per_core_usage])
 @pytest.mark.parametrize("invalid_interval", ["string", None, True, False, [], {}])
-def test_invalid_interval_type(invalid_interval):
+def test_invalid_interval_type(collector, invalid_interval):
     with pytest.raises(TypeError):
-        get_cpu_usage(interval=invalid_interval)
+        collector(interval=invalid_interval)
 
 
 @pytest.mark.parametrize("cpu_usage", [0.0, 0.1, 42.5, 99.9, 100.0])
@@ -37,3 +41,12 @@ def test_cpu_usage_dependency_failure():
         with pytest.raises(OSError):
             get_cpu_usage()
         mock_dependency.assert_called_once_with(interval=1.0)
+
+@pytest.mark.parametrize("cpu_count", [4, 8, 24, 64])
+def test_per_core_usage_with_various_cpu_counts(cpu_count):
+    expected_usage = [float(i) for i in range(cpu_count)]
+    with patch("agent.collectors.system.psutil.cpu_percent", return_value=expected_usage) as mock_cpu_percent:
+        result = get_per_core_usage()
+        mock_cpu_percent.assert_called_once_with(interval=1.0, percpu=True)
+        assert result == expected_usage
+
