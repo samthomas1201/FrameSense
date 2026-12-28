@@ -1,8 +1,9 @@
 import pytest
 
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 from agent.collectors.system import get_cpu_usage, get_per_core_usage
+from agent.models.telemetry import MemoryStats
 
 
 
@@ -50,3 +51,33 @@ def test_per_core_usage_with_various_cpu_counts(cpu_count):
         mock_cpu_percent.assert_called_once_with(interval=1.0, percpu=True)
         assert result == expected_usage
 
+@pytest.mark.parametrize("total, available, percent", [
+                                                (8 * (1024 ** 3), 8 * (1024 ** 3), 0.0),
+                                                (16 * (1024 ** 3), 8 * (1024 ** 3), 50.0),
+                                                (32 * (1024 ** 3), 8 * (1024 ** 3), 75.0),
+                                                (64 * (1024 ** 3), 4 * (1024 ** 3), 93.75),
+                                                (128 * (1024 ** 3), 0* (1024 ** 3), 100.0)
+                                                ])
+def test_memory_usage_returns_correct_stats(total, available, percent):
+    from agent.collectors.system import get_memory_usage
+    mock_memory_stats = Mock()
+    mock_memory_stats.total = total
+    mock_memory_stats.available = available
+    mock_memory_stats.percent = percent
+    with patch("agent.collectors.system.psutil.virtual_memory", return_value=mock_memory_stats) as mock_virtual_memory:
+        result = get_memory_usage()
+        mock_virtual_memory.assert_called_once_with()
+        expected = MemoryStats(
+            total_bytes=mock_memory_stats.total,
+            available_bytes=mock_memory_stats.available,
+            usage_percent=mock_memory_stats.percent
+        )
+        assert result == expected
+
+
+def test_memory_usage_dependency_failure():
+    from agent.collectors.system import get_memory_usage
+    with patch("agent.collectors.system.psutil.virtual_memory", side_effect=OSError("Operating System Failure")) as mock_virtual_memory:
+        with pytest.raises(OSError):
+            get_memory_usage()
+        mock_virtual_memory.assert_called_once_with()

@@ -2,6 +2,7 @@ import math
 
 import psutil
 
+from agent.models.telemetry import MemoryStats
 
 def _validate_interval(interval: float) -> None:
         """
@@ -51,6 +52,21 @@ def get_per_core_usage(interval: float = 1.0) -> list[float]:
 
     return psutil.cpu_percent(interval=interval, percpu=True)
 
+def get_memory_usage() -> MemoryStats:
+     """ 
+     Get current memory statistics.
+
+     Returns:
+         MemoryStats: A snapshot of the current memory utilization.
+     """
+
+     mem = psutil.virtual_memory()
+
+     return MemoryStats(
+         total_bytes=mem.total,
+         available_bytes=mem.available,
+         usage_percent=mem.percent
+     )
 
         
     
